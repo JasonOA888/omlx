@@ -165,15 +165,59 @@ class ModelSettings:
         Returns:
             Max model memory in bytes (90% of usable RAM if "auto"),
             or None if disabled (no limit).
+
+        Supports:
+            - "disabled" → None (no limit)
+            - "auto" → 90% of (total RAM - 8GB system reserve)
+            - "50%" → 50% of total RAM
+            - "8GB" → 8GB in bytes
         """
         value = self.max_model_memory.strip().lower()
+        
+        # Disabled mode - no memory limit
         if value == "disabled":
             return None
+        
+        # Auto mode - 90% of usable RAM after 8GB system reserve
         if value == "auto":
             total = get_system_memory()
             usable = max(0, total - 8 * 1024**3)
             return int(usable * 0.9)
-        return parse_size(self.max_model_memory)
+        
+        # Percentage mode - e.g., "50%" means 50% of total RAM
+        if value.endswith("%"):
+            try:
+                percentage = float(value[:-1].strip())
+                if percentage < 0 or percentage > 100:
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.error(
+                        f"Invalid percentage for max_model_memory: {percentage}%. "
+                        f"Must be between 0 and 100."
+                    )
+                    return 0
+                total = get_system_memory()
+                return int(total * percentage / 100)
+            except ValueError:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.error(
+                    f"Failed to parse percentage: {value}. "
+                    f"Use format like '50%' or '75%'."
+                )
+                return 0
+        
+        # Absolute size mode - e.g., "8GB", "4096MB"
+        try:
+            return parse_size(self.max_model_memory)
+        except (ValueError, AttributeError) as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(
+                f"Failed to parse max_model_memory: {value}. "
+                f"Use 'disabled', 'auto', '50%', or '8GB' format. Error: {e}"
+            )
+            return 0
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
