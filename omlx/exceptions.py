@@ -346,10 +346,32 @@ class ModelTooLargeError(EnginePoolError):
         # Import here to avoid circular dependency
         from .model_discovery import format_size
 
-        message = (
-            f"Model '{model_id}' ({format_size(model_size)}) "
-            f"exceeds max-model-memory ({format_size(max_memory)})"
-        )
+        # Issue #137: Special handling for max_memory = 0 (low-RAM devices)
+        if max_memory == 0:
+            message = (
+                f"Model '{model_id}' ({format_size(model_size)}) cannot load: "
+                f"max-model-memory is 0 bytes.\n"
+                f"\n"
+                f"⚠️  This typically occurs on 8GB devices with 'auto' mode.\n"
+                f"\n"
+                f"Solutions:\n"
+                f"  1. Set max_model_memory to 'disabled' in config.yaml:\n"
+                f"     max_model_memory: disabled\n"
+                f"     (This disables hot cache, relies on SSD cache only)\n"
+                f"\n"
+                f"  2. Use a smaller/quantized model:\n"
+                f"     - 4-bit quantization instead of 8-bit\n"
+                f"     - Smaller model variant (e.g., 0.5B instead of 7B)\n"
+                f"\n"
+                f"  3. Upgrade to 16GB+ device for hot cache support\n"
+                f"\n"
+                f"See: https://github.com/jundot/omlx/issues/137"
+            )
+        else:
+            message = (
+                f"Model '{model_id}' ({format_size(model_size)}) "
+                f"exceeds max-model-memory ({format_size(max_memory)})"
+            )
         super().__init__(message)
 
 

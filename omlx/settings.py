@@ -165,6 +165,21 @@ class ModelSettings:
         Returns:
             Max model memory in bytes (90% of usable RAM if "auto"),
             or None if disabled (no limit).
+
+        Note (Issue #137):
+            On low-RAM devices (8GB or less), fixed 8GB reservation may leave
+            0 bytes for models. This function:
+            1. Logs a warning when memory is insufficient
+            2. Returns 0 (which will trigger an error during model load)
+            3. Recommends using "disabled" mode for low-RAM devices
+
+        For 8GB devices with base models:
+            - Model: ~2-4GB
+            - KV cache: ~2-4GB
+            - System: ~2GB
+            - Hot cache: Not feasible (exceeds total RAM)
+
+        Solution: Use max_model_memory: "disabled" and rely on SSD cache only.
         """
         value = self.max_model_memory.strip().lower()
         if value == "disabled":
@@ -172,6 +187,24 @@ class ModelSettings:
         if value == "auto":
             total = get_system_memory()
             usable = max(0, total - 8 * 1024**3)
+            
+            # Issue #137: Handle low-RAM devices where usable = 0
+            if usable == 0:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.warning(
+                    f"⚠️  Insufficient memory for 'auto' mode on {total / 1024**3:.1f}GB device. "
+                    f"Fixed 8GB system reservation leaves 0 bytes for models.\n"
+                    f"\n"
+                    f"Solutions:\n"
+                    f"  1. Set max_model_memory to 'disabled' (rely on SSD cache)\n"
+                    f"  2. Use a smaller model (e.g., quantized 4-bit instead of 8-bit)\n"
+                    f"  3. Upgrade to 16GB+ device for hot cache support\n"
+                    f"\n"
+                    f"Continuing with 0 bytes (will fail during model load)..."
+                )
+                return 0
+            
             return int(usable * 0.9)
         return parse_size(self.max_model_memory)
 
