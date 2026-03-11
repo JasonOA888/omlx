@@ -163,16 +163,41 @@ class ModelSettings:
         Get max model memory in bytes, or None if disabled.
 
         Returns:
-            Max model memory in bytes (90% of usable RAM if "auto"),
+            Max model memory in bytes (adaptive calculation if "auto"),
             or None if disabled (no limit).
+        
+        Auto calculation (Issue #137):
+        - Reserves 20% for system overhead (minimum 2GB, maximum 8GB)
+        - Returns 80% of usable memory for models
+        - Ensures minimum 1GB for models on low-memory devices
         """
         value = self.max_model_memory.strip().lower()
         if value == "disabled":
             return None
         if value == "auto":
             total = get_system_memory()
-            usable = max(0, total - 8 * 1024**3)
-            return int(usable * 0.9)
+            
+            # Adaptive system reservation: 20% with min=2GB, max=8GB
+            # This scales better across different RAM sizes
+            system_reserve_percent = 0.20
+            min_system_reserve = 2 * 1024**3  # 2GB minimum
+            max_system_reserve = 8 * 1024**3  # 8GB maximum
+            
+            system_reserve = int(total * system_reserve_percent)
+            system_reserve = max(min_system_reserve, min(system_reserve, max_system_reserve))
+            
+            usable = total - system_reserve
+            
+            # Ensure at least 1GB for models (prevents 0-byte on 8GB devices)
+            model_memory = max(1 * 1024**3, int(usable * 0.9))
+            
+            logger.debug(
+                f"Auto max_model_memory: total={total/1024**3:.1f}GB, "
+                f"system_reserve={system_reserve/1024**3:.1f}GB, "
+                f"model_memory={model_memory/1024**3:.1f}GB"
+            )
+            
+            return model_memory
         return parse_size(self.max_model_memory)
 
     def to_dict(self) -> dict[str, Any]:
